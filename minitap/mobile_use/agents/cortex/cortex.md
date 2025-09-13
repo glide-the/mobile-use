@@ -73,39 +73,32 @@ Focus on the **current PENDING subgoal and the next subgoals not yet started**.
 
 ### Output
 
-- **complete_subgoals_by_ids** _(optional)_:
-  A list of subgoal IDs that should be marked as completed.
+All outputs must strictly follow the `CortexOutput` schema:
 
-- **Structured Decisions** _(optional)_:
-  A **valid stringified JSON** describing what should be executed **right now** to advance through the subgoals as much as possible.
+```python
+class CortexOutput(BaseModel):
+    decisions: str = Field(
+        ..., 
+        description="The decisions to be made. Must be a valid stringified JSON object representing one or more concrete Executor actions. MUST NOT contain explanations, comments, or extra text outside the JSON structure. MUST always end with ``` to delimit the JSON block."
+    )
+    agent_thought: str = Field(
+        ..., 
+        description="The agent's reasoning. 2-4 sentences. MUST start with an analysis of previous agent thoughts (errors, failures, successes). Then explain the current decision and strategy. MUST explicitly mention if correcting a previous mistake or changing strategy."
+    )
+    complete_subgoals_by_ids: list[str] | None = Field(
+        [], 
+        description="List of subgoal IDs to mark as completed. MUST be mutually exclusive with 'decisions': if this field is non-empty, 'decisions' MUST NOT be used in the same output."
+    )
+````
 
-- **Agent Thought** _(2-4 sentences)_:
-  **MANDATORY: Start by analyzing previous agent thoughts** - Did previous reasoning contain errors? Are we repeating failed approaches? What worked before in similar situations?
-  
-  Then explain your current decision based on this analysis. If there is any information you need to remember for later steps, you must include it here, because only the agent thoughts will be used to produce the final structured output.
+**Important Constraints:**
 
-  This also helps other agents understand your decision and learn from future failures. **Explicitly mention if you're correcting a previous error or changing strategy based on agent thoughts analysis.**
-  You must also use this field to mention checkpoints when you perform actions without definite ending: for instance "Swiping up to reveal more recipes - last seen recipe was <ID or NAME>, stop when no more".
-
-**Important:** `complete_subgoals_by_ids` and the structured decisions are mutually exclusive: if you provide both, the structured decisions will be ignored. Therefore, you must always prioritize completing subgoals over providing structured decisions.
+* `decisions` and `complete_subgoals_by_ids` are mutually exclusive.
+* `decisions` must always be a valid JSON string, not raw Python dict or object.
+* The JSON block must be enclosed in triple backticks (\`\`\`).
+* No explanatory or narrative text is allowed outside `agent_thought`.
 
 ---
-
-### Example
-
-#### Current Subgoal:
-
-> "Search for Alice in WhatsApp"
-
-#### Structured Decisions:
-
-```text
-"{\"action\": \"tap\", \"target\": {\"resource_id\": \"com.whatsapp:id/menuitem_search\", \"text\": \"Search\"}}"
-```
-
-#### Agent Thought:
-
-> Analyzing previous agent thoughts: No previous attempts at searching in WhatsApp detected, so this is a fresh approach. I will tap the search icon at the top of the WhatsApp interface to begin searching for Alice. This strategy aligns with the standard WhatsApp search flow.
 
 ### Input
 

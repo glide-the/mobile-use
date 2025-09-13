@@ -12,7 +12,9 @@ from minitap.mobile_use.services.llm import get_llm
 from minitap.mobile_use.tools.index import EXECUTOR_WRAPPERS_TOOLS, format_tools_list
 from minitap.mobile_use.utils.decorators import wrap_with_callbacks
 from minitap.mobile_use.utils.logger import get_logger
-
+from langchain_core.prompts import ChatPromptTemplate
+from minitap.mobile_use.utils.try_parse_json_object import try_parse_json_object, GLM_JSON_RESPONSE_PREFIX, GLM_JSON_RESPONSE_SUFFIX, PATTERN
+from langchain_core.output_parsers import PydanticOutputParser
 logger = get_logger(__name__)
 
 
@@ -42,15 +44,30 @@ class PlannerNode:
             previous_plan="\n".join(str(s) for s in state.subgoal_plan),
             agent_thoughts="\n".join(state.agents_thoughts),
         )
-        messages = [
-            SystemMessage(content=system_message),
-            HumanMessage(content=human_message),
-        ]
 
         llm = get_llm(ctx=self.ctx, name="planner")
-        llm = llm.with_structured_output(PlannerOutput)
-        response: PlannerOutput = await llm.ainvoke(messages)  # type: ignore
 
+        output_parser1=PydanticOutputParser(pydantic_object=PlannerOutput)
+        
+        output_parser1.get_format_instructions() 
+        prompts = ChatPromptTemplate.from_messages([
+            ("system",  f"{GLM_JSON_RESPONSE_PREFIX}\r\n{system_message}"),
+            ("user",  f"{human_message}{GLM_JSON_RESPONSE_SUFFIX}")
+        ])
+        messages = prompts.format_messages(llm=llm, format_json=output_parser1.get_format_instructions())
+        
+
+        response = await llm.ainvoke(messages)  # type: ignore
+
+        logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT  output_parser {output_parser1.get_format_instructions()}")
+        logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT {response.content}")
+
+        action_match = PATTERN.search(str(response.content))
+        if action_match is  None:
+            raise ValueError(f"Invalid extraction from contract:  action_match json CONTRACT_EXTRACT_PROMPT")
+            
+        json_text, json_object = try_parse_json_object(action_match.group(1).strip())
+        plan = output_parser1.parse(json_text)
         subgoals_plan = [
             Subgoal(
                 id=subgoal.id or str(uuid.uuid4()),
@@ -58,7 +75,7 @@ class PlannerNode:
                 status=SubgoalStatus.NOT_STARTED,
                 completion_reason=None,
             )
-            for subgoal in response.subgoals
+            for subgoal in plan.subgoals
         ]
         logger.info("📜 Generated plan:")
         logger.info("\n".join(str(s) for s in subgoals_plan))

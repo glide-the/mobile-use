@@ -17,6 +17,15 @@
         "model": "gpt-5"
       }
     },
+
+    "cortex_img": {
+      "provider": "openai",
+      "model": "glm-4.5v",
+      "fallback": {
+        "provider": "openai",
+        "model": "glm-4.5v"
+      }
+    },
     "executor": {
       "provider": "openai",
       "model": "gpt-5-nano"
@@ -50,6 +59,15 @@
       "fallback": {
         "provider": "openai",
         "model": "gpt-5"
+      }
+    },
+
+    "cortex_img": {
+      "provider": "openai",
+      "model": "glm-4.5v",
+      "fallback": {
+        "provider": "openai",
+        "model": "glm-4.5v"
       }
     },
     "executor": {

@@ -22,6 +22,10 @@ from minitap.mobile_use.utils.conversations import get_screenshot_message_for_ll
 from minitap.mobile_use.utils.decorators import wrap_with_callbacks
 from minitap.mobile_use.utils.logger import get_logger
 
+from langchain_core.prompts import ChatPromptTemplate
+from minitap.mobile_use.utils.try_parse_json_object import try_parse_json_object, GLM_JSON_RESPONSE_PREFIX, GLM_JSON_RESPONSE_SUFFIX, PATTERN
+from langchain_core.output_parsers import PydanticOutputParser
+
 logger = get_logger(__name__)
 
 
@@ -72,15 +76,50 @@ class CortexNode:
             ui_hierarchy_str = json.dumps(ui_hierarchy_dict, indent=2, ensure_ascii=False)
             messages.append(HumanMessage(content="Here is the UI hierarchy:\n" + ui_hierarchy_str))
 
-        llm = get_llm(ctx=self.ctx, name="cortex", temperature=1).with_structured_output(
-            CortexOutput
-        )
+        if state.latest_screenshot_base64:
+        
+            llm = get_llm(ctx=self.ctx, name="cortex_img", temperature=0.01)
+        else:
+            llm = get_llm(ctx=self.ctx, name="cortex", temperature=0.01)
         llm_fallback = get_llm(
             ctx=self.ctx, name="cortex", use_fallback=True, temperature=1
-        ).with_structured_output(CortexOutput)
+        )
+        
+        output_parser1=PydanticOutputParser(pydantic_object=CortexOutput)
+        
+        output_parser1.get_format_instructions() 
+        json_system_message = Template(
+            GLM_JSON_RESPONSE_PREFIX
+        ).render(
+            format_json=output_parser1.get_format_instructions()
+        ) + system_message
+        formatted_messages = [
+            SystemMessage(content=json_system_message),
+            HumanMessage(
+                content=GLM_JSON_RESPONSE_SUFFIX
+            ),
+        ] 
+        
+        # Replace the system message and add all other messages
+        final_messages = [formatted_messages[0]]  # Keep the formatted system message
+        final_messages.extend(messages[1:])  # Add all other messages (human messages, screenshots, etc.)
+        
+        async def invoke_with_parsing(llm_instance, messages_list):
+            response = await llm_instance.ainvoke(messages_list)  # type: ignore
+            
+            logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT  output_parser {output_parser1.get_format_instructions()}")
+            logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT {response.content}")
+
+            action_match = PATTERN.search(str(response.content))
+            if action_match is  None:
+                raise ValueError(f"Invalid extraction from contract:  action_match json CONTRACT_EXTRACT_PROMPT")
+                
+            json_text, json_object = try_parse_json_object(action_match.group(1).strip())
+            return output_parser1.parse(json_text)
+        
         response: CortexOutput = await with_fallback(
-            main_call=lambda: llm.ainvoke(messages),
-            fallback_call=lambda: llm_fallback.ainvoke(messages),
+            main_call=lambda: invoke_with_parsing(llm, final_messages),
+            fallback_call=lambda: invoke_with_parsing(llm_fallback, final_messages),
         )  # type: ignore
 
         is_subgoal_completed = (

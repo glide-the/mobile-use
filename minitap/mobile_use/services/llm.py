@@ -117,7 +117,7 @@ def get_llm(
     name: AgentNode | LLMUtilsNode | AgentNodeWithFallback,
     is_utils: bool = False,
     use_fallback: bool = False,
-    temperature: float = 1,
+    temperature: float = 0.01,
 ) -> BaseChatModel:
     llm = (
         ctx.llm_config.get_utils(name)  # type: ignore

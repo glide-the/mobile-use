@@ -92,7 +92,7 @@ def record_events(output_path: Path | None, events: list[str] | BaseModel | Any)
 
 LLMProvider = Literal["openai", "google", "openrouter", "xai", "vertexai"]
 LLMUtilsNode = Literal["outputter", "hopper"]
-AgentNode = Literal["planner", "orchestrator", "cortex", "executor"]
+AgentNode = Literal["planner", "orchestrator", "cortex", "cortex_img", "executor"]
 AgentNodeWithFallback = Literal["cortex"]
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -152,6 +152,7 @@ class LLMConfig(BaseModel):
     planner: LLM
     orchestrator: LLM
     cortex: LLMWithFallback
+    cortex_img: LLMWithFallback
     executor: LLM
     utils: LLMConfigUtils
 
@@ -159,6 +160,7 @@ class LLMConfig(BaseModel):
         self.planner.validate_provider("Planner")
         self.orchestrator.validate_provider("Orchestrator")
         self.cortex.validate_provider("Cortex")
+        self.cortex_img.validate_provider("CortexImg")
         self.executor.validate_provider("Executor")
         self.utils.outputter.validate_provider("Outputter")
         self.utils.hopper.validate_provider("Hopper")
@@ -168,6 +170,7 @@ class LLMConfig(BaseModel):
 📃 Planner: {self.planner}
 🎯 Orchestrator: {self.orchestrator}
 🧠 Cortex: {self.cortex}
+🧠 CortexImg: {self.cortex_img}
 🛠️ Executor: {self.executor}
 🧩 Utils:
     🔽 Hopper: {self.utils.hopper}
@@ -194,6 +197,11 @@ def get_default_llm_config() -> LLMConfig:
             planner=LLM(provider="openai", model="gpt-4.1"),
             orchestrator=LLM(provider="openai", model="gpt-4.1"),
             cortex=LLMWithFallback(
+                provider="openai",
+                model="o3",
+                fallback=LLM(provider="openai", model="gpt-5"),
+            ),
+            cortex_img=LLMWithFallback(
                 provider="openai",
                 model="o3",
                 fallback=LLM(provider="openai", model="gpt-5"),

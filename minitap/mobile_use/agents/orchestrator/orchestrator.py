@@ -19,6 +19,10 @@ from minitap.mobile_use.services.llm import get_llm
 from minitap.mobile_use.utils.decorators import wrap_with_callbacks
 from minitap.mobile_use.utils.logger import get_logger
 
+from langchain_core.prompts import ChatPromptTemplate
+from minitap.mobile_use.utils.try_parse_json_object import try_parse_json_object, GLM_JSON_RESPONSE_PREFIX, GLM_JSON_RESPONSE_SUFFIX, PATTERN
+from langchain_core.output_parsers import PydanticOutputParser
+
 logger = get_logger(__name__)
 
 
@@ -65,31 +69,52 @@ class OrchestratorNode:
             subgoals_to_examine="\n".join(str(s) for s in subgoals_to_examine),
             agent_thoughts="\n".join(state.agents_thoughts),
         )
-        messages = [
-            SystemMessage(content=system_message),
-            HumanMessage(content=human_message),
-        ]
+        # messages = [
+        #     SystemMessage(content=system_message),
+        #     HumanMessage(content=human_message),
+        # ]
 
         llm = get_llm(ctx=self.ctx, name="orchestrator", temperature=1)
-        llm = llm.with_structured_output(OrchestratorOutput)
-        response: OrchestratorOutput = await llm.ainvoke(messages)  # type: ignore
+        # llm = llm.with_structured_output(OrchestratorOutput)
+        # response: OrchestratorOutput = await llm.ainvoke(messages)  # type: ignore
 
-        if response.needs_replaning:
-            thoughts = [response.reason]
+        output_parser1=PydanticOutputParser(pydantic_object=OrchestratorOutput)
+        
+        output_parser1.get_format_instructions() 
+        prompts = ChatPromptTemplate.from_messages([
+            ("system",  f"{GLM_JSON_RESPONSE_PREFIX}\r\n{system_message}"),
+            ("user",  f"{human_message}{GLM_JSON_RESPONSE_SUFFIX}")
+        ])
+        messages = prompts.format_messages(llm=llm, format_json=output_parser1.get_format_instructions())
+        
+        response = await llm.ainvoke(messages)  # type: ignore
+
+        logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT  output_parser {output_parser1.get_format_instructions()}")
+        logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT {response.content}")
+
+        action_match = PATTERN.search(str(response.content))
+        if action_match is  None:
+            raise ValueError(f"Invalid extraction from contract:  action_match json CONTRACT_EXTRACT_PROMPT")
+            
+        json_text, json_object = try_parse_json_object(action_match.group(1).strip())
+        orchestrator = output_parser1.parse(json_text)
+        
+        if orchestrator.needs_replaning:
+            thoughts = [orchestrator.reason]
             state.subgoal_plan = fail_current_subgoal(state.subgoal_plan)
             thoughts.append("==== END OF PLAN, REPLANNING ====")
             return _get_state_update(ctx=self.ctx, state=state, thoughts=thoughts, update_plan=True)
 
         state.subgoal_plan = complete_subgoals_by_ids(
             subgoals=state.subgoal_plan,
-            ids=response.completed_subgoal_ids,
+            ids=orchestrator.completed_subgoal_ids,
         )
-        thoughts = [response.reason]
+        thoughts = [orchestrator.reason]
         if all_completed(state.subgoal_plan):
             logger.success("All the subgoals have been completed successfully.")
             return _get_state_update(ctx=self.ctx, state=state, thoughts=thoughts, update_plan=True)
 
-        if current_subgoal.id not in response.completed_subgoal_ids:
+        if current_subgoal.id not in orchestrator.completed_subgoal_ids:
             # The current subgoal is not yet complete.
             return _get_state_update(ctx=self.ctx, state=state, thoughts=thoughts, update_plan=True)
 
