@@ -59,8 +59,8 @@ class PlannerNode:
 
         response = await llm.ainvoke(messages)  # type: ignore
 
-        logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT  output_parser {output_parser1.get_format_instructions()}")
-        logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT {response.content}")
+        logger.info(f"Planner agent output parser format: {output_parser1.get_format_instructions()}")
+        logger.info(f"Planner agent response: {response.content}")
 
         action_match = PATTERN.search(str(response.content))
         if action_match is  None:

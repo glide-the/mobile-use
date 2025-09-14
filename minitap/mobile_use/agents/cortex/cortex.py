@@ -107,8 +107,8 @@ class CortexNode:
         async def invoke_with_parsing(llm_instance, messages_list):
             response = await llm_instance.ainvoke(messages_list)  # type: ignore
             
-            logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT  output_parser {output_parser1.get_format_instructions()}")
-            logger.info(f"from COMPLIANCE_REPORT_USER_PROMPT {response.content}")
+            logger.info(f"Cortex agent output parser format: {output_parser1.get_format_instructions()}")
+            logger.info(f"Cortex agent response: {response.content}")
 
             action_match = PATTERN.search(str(response.content))
             if action_match is  None:
