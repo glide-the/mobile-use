@@ -8,7 +8,7 @@
         "program": "${workspaceFolder}/minitap/mobile_use/main.py",
         "console": "integratedTerminal",
         "args": [
-          "Open Setting"
+          "Open 小红书聊天窗口"
         ],
         "cwd": "${workspaceFolder}",
         "env": {
